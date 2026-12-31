@@ -193,9 +193,11 @@ select{
 <p>
 Difficulty:
 <select id="difficulty">
- <option value="easy">Easy</option>
- <option value="normal" selected>Normal</option>
+ <option value="easy" selected>Insane</option>
+ <option value="normal">Normal</option>
  <option value="hard">Hard</option>
+ <option value="insane">Easy (Original Challenge)</option>
+ <option value="superhard">💀 Super Easy</option>
 </select>
 </p>
 
@@ -217,7 +219,7 @@ Difficulty:
 
 <div id="mission">
  <h2>🏆 SKY MISSION</h2>
- <p>Collect 30 crystals and survive for 60 seconds!</p>
+ <p>Collect 15 crystals and survive for 45 seconds!</p>
  <p id="progress">Mission not started.</p>
 </div>
 
@@ -241,13 +243,13 @@ const ctx=canvas.getContext("2d");
 const $=id=>document.getElementById(id);
 
 const W=950,H=420,GROUND=315;
-const LEVEL_DURATION=25; // seconds per planet level
+const LEVEL_DURATION=20; // seconds per planet level
 
 let state="ready";
 let score=0,crystals=0,elapsed=0,best=0;
 let camera=0,last=0,frame=0;
 let gemTimer=0;
-let difficulty="normal";
+let difficulty="easy";
 let planetIndex=0;
 let levelNumber=1;
 let knowledgeShown=false;
@@ -349,10 +351,10 @@ const planets=[
   sky2:"#49a7c8",
   ground:"#a5efff",
   decoration:"❄️",
-  gravity:2500,
-  fallMultiplier:1.25,
-  maxFallSpeed:1350,
-  jumpMultiplier:1.12,
+  gravity:2050,
+  fallMultiplier:1.08,
+  maxFallSpeed:1050,
+  jumpMultiplier:1.22,
   jumpCut:0.48,
   landingSquash:0.38,
   shake:6,
@@ -368,10 +370,10 @@ const planets=[
   sky2:"#c98a5b",
   ground:"#f0c28e",
   decoration:"🟠",
-  gravity:2650,
-  fallMultiplier:1.30,
-  maxFallSpeed:1400,
-  jumpMultiplier:1.16,
+  gravity:2200,
+  fallMultiplier:1.12,
+  maxFallSpeed:1100,
+  jumpMultiplier:1.25,
   jumpCut:0.45,
   landingSquash:0.42,
   shake:7,
@@ -403,9 +405,13 @@ const planets=[
 ];
 
 const settings={
- easy:{speed:250,jump:690},
- normal:{speed:320,jump:720},
- hard:{speed:390,jump:750}
+ easy:{speed:190,jump:790},
+ normal:{speed:260,jump:740},
+ hard:{speed:350,jump:750},
+ // Insane restores the original obstacle spacing and collision rules,
+ // with a faster pace for an extra challenge.
+ insane:{speed:440,jump:770},
+ superhard:{speed:470,jump:850}
 };
 
 // LOAD BEST SCORE
@@ -515,9 +521,9 @@ function updateUI(){
  $("gravityDescription").textContent=p.description;
 
  $("progress").textContent=
-  elapsed>=60&&crystals>=30?
+  elapsed>=45&&crystals>=15?
   "🏆 MISSION COMPLETE! YOU ARE A SKY MASTER!":
-  "Survive "+Math.max(0,Math.ceil(60-elapsed))+"s | Crystals: "+crystals+"/30";
+  "Survive "+Math.max(0,Math.ceil(45-elapsed))+"s | Crystals: "+crystals+"/15";
 }
 
 // BACKGROUND
@@ -808,8 +814,14 @@ function draw(){
 // SPAWN ISLANDS
 function spawnIsland(){
  let lastPlatform=platforms[platforms.length-1];
- let gap=85+Math.random()*65;
- let width=220+Math.random()*180;
+ let gap=(difficulty==="insane" || difficulty==="superhard")
+  ? (difficulty==="superhard" ? 75+Math.random()*50 : 85+Math.random()*65)
+  : difficulty==="hard"
+   ? 65+Math.random()*55
+   : 45+Math.random()*35;
+ let width=(difficulty==="insane" || difficulty==="superhard")
+  ? (difficulty==="superhard" ? 300+Math.random()*90 : 220+Math.random()*180)
+  : 320+Math.random()*220;
  let nextX=lastPlatform.x+lastPlatform.width+gap;
 
  platforms.push({
@@ -818,28 +830,28 @@ function spawnIsland(){
   top:GROUND
  });
 
- let type=Math.random();
- if(type<.45){
-  obstacles.push({
-   x:nextX+width*.55,
-   y:GROUND-43,
-   type:"rock",
-   w:42,h:43
-  });
- }else if(type<.75){
-  obstacles.push({
-   x:nextX+width*.55,
-   y:GROUND-85,
-   type:"laser",
-   w:20,h:85
-  });
+ let rockChance=(difficulty==="insane" || difficulty==="superhard")?.45:.22;
+ let laserChance=(difficulty==="insane" || difficulty==="superhard")?.75:.38;
+
+ function addObstacle(at){
+  let roll=Math.random();
+  if(roll<rockChance){
+   obstacles.push({x:nextX+width*at,y:GROUND-43,type:"rock",w:42,h:43});
+  }else if(roll<laserChance){
+   obstacles.push({x:nextX+width*at,y:GROUND-85,type:"laser",w:20,h:85});
+  }else{
+   obstacles.push({x:nextX+width*at,y:GROUND-45,type:"monster",w:42,h:45});
+  }
+ }
+
+ // Super Easy is intense but fair: hazards are spaced so a well-timed
+ // jump can clear each one, and platforms remain long enough to land.
+ if(difficulty==="superhard"){
+  addObstacle(.32);
+  addObstacle(.70);
+  if(width>350 && Math.random()<.35) addObstacle(.88);
  }else{
-  obstacles.push({
-   x:nextX+width*.55,
-   y:GROUND-45,
-   type:"monster",
-   w:42,h:45
-  });
+  addObstacle(.55);
  }
 }
 
@@ -1041,9 +1053,17 @@ function update(dt){
   let box={x:o.x,y:o.y,w:o.w,h:o.h};
 
   if(collision(playerBox,box)){
-   burst(camera+player.x+player.w/2,player.y+20,"#ff5577",18,1,240);
-   gameOver();
-   return;
+   if(difficulty==="insane" || difficulty==="superhard"){
+    // Original-style challenge: a collision ends an Insane run.
+    burst(camera+player.x+player.w/2,player.y+20,"#ff5577",18,1,240);
+    gameOver();
+    return;
+   }
+   // Beginner-friendly bump on Easy, Normal and Hard.
+   burst(camera+player.x+player.w/2,player.y+20,"#ffe45e",12,0.8,180);
+   score=Math.max(0,score-2);
+   obstacles.splice(i,1);
+   continue;
   }
 
   if(o.x<camera-100){
